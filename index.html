@@ -1,0 +1,1835 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Estado de Ruta · Antofagasta - Iquique</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
+<style>
+  :root {
+    --bg: #1B1815;
+    --surface: #221E19;
+    --surface-2: #2C2720;
+    --border: #3A3327;
+    --text: #F3EEE4;
+    --text-dim: #A89C89;
+    --accent: #3E7259;
+    --accent-strong: #57A17E;
+    --red: #D14A34;
+    --red-deep: #A83A29;
+    --yellow: #E4A73B;
+  }
+
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    height: 100%;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    overscroll-behavior: none;
+  }
+
+  .mono {
+    font-family: ui-monospace, "SF Mono", "Cascadia Code", "Roboto Mono", monospace;
+  }
+
+  button, input, textarea, select { font-family: inherit; }
+
+  button:focus-visible,
+  input:focus-visible,
+  textarea:focus-visible,
+  select:focus-visible {
+    outline: 2px solid var(--accent-strong);
+    outline-offset: 2px;
+  }
+
+  #app {
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    height: 100dvh;
+  }
+
+  header {
+    background: var(--surface);
+    padding: 12px 16px 11px;
+    border-bottom: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+
+  .eyebrow {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 10.5px;
+    font-weight: 700;
+    letter-spacing: 1.3px;
+    color: var(--accent-strong);
+    text-transform: uppercase;
+    margin-bottom: 5px;
+  }
+
+  .live-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--accent-strong);
+    flex-shrink: 0;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .live-dot { animation: pulse 2.2s ease-in-out infinite; }
+  }
+
+  @keyframes pulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(87,161,126,0.55); }
+    50% { box-shadow: 0 0 0 5px rgba(87,161,126,0); }
+  }
+
+  header h1 {
+    margin: 0;
+    font-size: 19px;
+    font-weight: 800;
+    letter-spacing: 0.2px;
+  }
+
+  header .subtitle {
+    margin: 2px 0 0;
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-dim);
+    letter-spacing: 0.8px;
+    text-transform: uppercase;
+  }
+
+  #legend {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 9px 16px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--border);
+    font-size: 12.5px;
+    flex-shrink: 0;
+    flex-wrap: wrap;
+  }
+
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 7px;
+  }
+
+  .legend-swatch {
+    width: 13px;
+    height: 13px;
+    border-radius: 4px;
+    flex-shrink: 0;
+    border: 1.5px solid rgba(0,0,0,0.35);
+  }
+
+  .legend-swatch.red { background: var(--red); }
+  .legend-swatch.yellow { background: var(--yellow); }
+
+  .legend-count {
+    color: var(--text-dim);
+    font-variant-numeric: tabular-nums;
+  }
+
+  #last-updated {
+    margin-left: auto;
+    color: var(--text-dim);
+    font-size: 10.5px;
+  }
+
+  #map-wrap {
+    position: relative;
+    flex: 1;
+    min-height: 0;
+  }
+
+  #map {
+    width: 100%;
+    height: 100%;
+    background: #14120f;
+  }
+
+  .custom-marker-icon {
+    background: none;
+    border: none;
+  }
+
+  .leaflet-container { font-family: inherit; }
+
+  .icon-btn {
+    position: absolute;
+    z-index: 500;
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 9px 12px;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    box-shadow: 0 2px 10px rgba(0,0,0,0.35);
+  }
+
+  .icon-btn:active { transform: scale(0.97); }
+
+  #refresh-btn {
+    top: 14px;
+    right: 14px;
+  }
+
+  #locate-btn {
+    top: 58px;
+    right: 14px;
+  }
+
+  .user-location-icon { background: none; border: none; }
+  .user-location-dot {
+    width: 20px;
+    height: 20px;
+    border-radius: 50%;
+    background: #2F80ED;
+    border: 3px solid #FFFFFF;
+    box-shadow: 0 0 0 5px rgba(47,128,237,.22), 0 2px 8px rgba(0,0,0,.45);
+  }
+
+  .leaflet-control-layers {
+    background: rgba(34,30,25,.94);
+    color: var(--text);
+    border: 1px solid var(--border) !important;
+    border-radius: 10px !important;
+    box-shadow: 0 2px 10px rgba(0,0,0,.35) !important;
+  }
+  .leaflet-control-layers-expanded { padding: 9px 11px; }
+  .leaflet-control-layers-separator { border-top-color: var(--border); }
+
+  .fab {
+    position: absolute;
+    right: 14px;
+    bottom: 20px;
+    z-index: 500;
+    background: var(--accent);
+    color: #0d1410;
+    border: none;
+    border-radius: 12px;
+    padding: 14px 18px;
+    font-size: 14px;
+    font-weight: 800;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.45);
+    display: flex;
+    align-items: center;
+    gap: 7px;
+    cursor: pointer;
+  }
+
+  .fab:active { transform: scale(0.96); }
+
+  .placing-banner {
+    position: absolute;
+    top: 14px;
+    left: 14px;
+    right: 14px;
+    z-index: 500;
+    background: var(--accent-strong);
+    color: #0a1410;
+    padding: 11px 14px;
+    border-radius: 11px;
+    font-size: 13px;
+    font-weight: 700;
+    display: none;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.35);
+  }
+
+  .placing-banner button {
+    background: rgba(10,20,16,0.22);
+    border: none;
+    color: inherit;
+    font-weight: 800;
+    padding: 6px 10px;
+    border-radius: 7px;
+    font-size: 12px;
+    cursor: pointer;
+    flex-shrink: 0;
+  }
+
+  #map-wrap.placing #map { cursor: crosshair; }
+
+  #map-wrap.placing #refresh-btn,
+  #map-wrap.placing #locate-btn,
+  #map-wrap.placing .fab {
+    display: none;
+  }
+
+  .modal-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(10,8,6,0.72);
+    z-index: 1000;
+    display: none;
+    align-items: flex-end;
+    justify-content: center;
+  }
+
+  .modal-overlay.show { display: flex; }
+
+  @media (min-width: 640px) {
+    .modal-overlay { align-items: center; }
+  }
+
+  .modal-sheet {
+    background: var(--surface);
+    width: 100%;
+    max-width: 460px;
+    max-height: 90vh;
+    overflow-y: auto;
+    border-radius: 18px 18px 0 0;
+    padding: 20px 20px calc(20px + env(safe-area-inset-bottom, 0px));
+    border: 1px solid var(--border);
+    border-bottom: none;
+  }
+
+  @media (min-width: 640px) {
+    .modal-sheet {
+      border-radius: 16px;
+      border-bottom: 1px solid var(--border);
+      margin-bottom: 10vh;
+    }
+  }
+
+  .modal-sheet h2 {
+    margin: 0 0 14px;
+    font-size: 15px;
+    font-weight: 800;
+  }
+
+  .modal-sheet input,
+  .modal-sheet textarea,
+  .modal-sheet select {
+    width: 100%;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 12px;
+    border-radius: 9px;
+    font-size: 15px;
+  }
+
+  .modal-sheet input[type="password"],
+  .modal-sheet textarea {
+    margin-bottom: 10px;
+  }
+
+  .modal-sheet textarea {
+    resize: vertical;
+    min-height: 64px;
+  }
+
+  .modal-error {
+    color: var(--red);
+    font-size: 12.5px;
+    margin: -4px 0 10px;
+    display: none;
+    font-weight: 600;
+  }
+
+  .modal-actions {
+    display: flex;
+    gap: 10px;
+    margin-top: 4px;
+  }
+
+  .btn {
+    flex: 1;
+    padding: 12px;
+    border-radius: 9px;
+    border: none;
+    font-size: 14px;
+    font-weight: 800;
+    cursor: pointer;
+  }
+
+  .btn-primary {
+    background: var(--accent);
+    color: #0d1410;
+  }
+
+  .btn-secondary {
+    background: var(--surface-2);
+    color: var(--text);
+    border: 1px solid var(--border);
+  }
+
+  .choice-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+
+  .choice-btn {
+    border: 1px solid var(--border);
+    background: var(--surface-2);
+    color: var(--text);
+    border-radius: 12px;
+    padding: 16px 10px;
+    font-size: 13px;
+    font-weight: 800;
+    cursor: pointer;
+    min-height: 86px;
+  }
+
+  .choice-btn span {
+    display: block;
+    font-size: 24px;
+    margin-bottom: 7px;
+  }
+
+  .coord-help {
+    color: var(--text-dim);
+    font-size: 11.5px;
+    line-height: 1.4;
+    margin: 0 0 12px;
+  }
+
+  .coord-section {
+    border: 1px solid var(--border);
+    background: rgba(44,39,32,0.55);
+    border-radius: 12px;
+    padding: 12px;
+    margin-bottom: 10px;
+  }
+
+  .coord-title {
+    font-size: 12px;
+    font-weight: 800;
+    margin-bottom: 8px;
+    color: var(--text);
+  }
+
+  .dms-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1.25fr .9fr;
+    gap: 7px;
+  }
+
+  .dms-field label {
+    display: block;
+    font-size: 9.5px;
+    color: var(--text-dim);
+    margin: 0 0 4px 2px;
+    text-transform: uppercase;
+    letter-spacing: .5px;
+  }
+
+  .dms-field input,
+  .dms-field select {
+    margin: 0;
+    padding: 10px 8px;
+    font-size: 14px;
+  }
+
+  .coord-preview {
+    margin: 10px 0 0;
+    font-size: 11px;
+    color: var(--accent-strong);
+    min-height: 16px;
+  }
+
+  .type-select {
+    display: flex;
+    gap: 10px;
+    margin-bottom: 14px;
+  }
+
+  .type-btn {
+    flex: 1;
+    padding: 14px 8px;
+    border-radius: 11px;
+    border: 2px solid var(--border);
+    background: var(--surface-2);
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 700;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 7px;
+  }
+
+  .type-btn .swatch {
+    width: 20px;
+    height: 20px;
+    border-radius: 5px;
+  }
+
+  .type-btn.selected {
+    border-color: var(--accent-strong);
+    background: rgba(87,161,126,0.14);
+  }
+
+  .selected-location {
+    font-size: 11px;
+    color: var(--text-dim);
+    line-height: 1.45;
+    margin: -2px 0 12px;
+    padding: 9px 10px;
+    background: var(--surface-2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+  }
+
+  .leaflet-popup-content-wrapper {
+    background: var(--surface);
+    color: var(--text);
+    border-radius: 11px;
+  }
+
+  .leaflet-popup-tip { background: var(--surface); }
+
+  .leaflet-popup-close-button {
+    color: var(--text-dim) !important;
+  }
+
+  .marker-popup {
+    min-width: 190px;
+    font-size: 13px;
+  }
+
+  .popup-type {
+    font-weight: 800;
+    margin-bottom: 5px;
+    font-size: 12.5px;
+    letter-spacing: 0.4px;
+    text-transform: uppercase;
+  }
+
+  .popup-type-total { color: var(--red); }
+  .popup-type-parcial { color: var(--yellow); }
+
+  .popup-note {
+    color: var(--text);
+    margin: 4px 0;
+    font-size: 12.5px;
+    line-height: 1.4;
+  }
+
+  .popup-coords {
+    color: var(--accent-strong);
+    font-size: 10.5px;
+    line-height: 1.45;
+    margin: 6px 0;
+  }
+
+  .popup-date {
+    color: var(--text-dim);
+    font-size: 10.5px;
+    margin: 5px 0 9px;
+  }
+
+  .popup-delete-btn {
+    background: var(--red-deep);
+    color: #fff;
+    border: none;
+    padding: 8px 10px;
+    border-radius: 8px;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    width: 100%;
+  }
+
+  .toast {
+    position: absolute;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 10px 16px;
+    border-radius: 9px;
+    font-size: 12.5px;
+    z-index: 1100;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.25s;
+    max-width: 88%;
+    text-align: center;
+    box-shadow: 0 4px 16px rgba(0,0,0,0.4);
+  }
+
+  .toast.show { opacity: 1; }
+
+  @media (max-width: 430px) {
+    #last-updated {
+      width: 100%;
+      margin-left: 0;
+    }
+
+    .dms-grid {
+      grid-template-columns: .85fr .85fr 1.2fr .9fr;
+      gap: 5px;
+    }
+
+    .dms-field input,
+    .dms-field select {
+      padding: 10px 5px;
+      font-size: 13px;
+    }
+  }
+</style>
+</head>
+
+<body>
+<div id="app">
+  <header>
+    <div class="eyebrow"><span class="live-dot"></span>Monitoreo compartido</div>
+    <h1>Estado de Ruta</h1>
+    <p class="subtitle">Antofagasta — Iquique</p>
+  </header>
+
+  <div id="legend">
+    <div class="legend-item">
+      <span class="legend-swatch red"></span>
+      Corte total de ruta
+      <span class="legend-count" id="count-total">(0)</span>
+    </div>
+
+    <div class="legend-item">
+      <span class="legend-swatch yellow"></span>
+      Corte parcial
+      <span class="legend-count" id="count-parcial">(0)</span>
+    </div>
+
+    <div id="last-updated" class="mono"></div>
+  </div>
+
+  <div id="map-wrap">
+    <div id="map"></div>
+
+    <button class="icon-btn" id="refresh-btn">⟳ Actualizar</button>
+    <button class="icon-btn" id="locate-btn">◎ Mi ubicación</button>
+
+    <div class="placing-banner" id="placing-banner">
+      <span>Toca el mapa donde ocurre el corte</span>
+      <button id="cancel-placing">Cancelar</button>
+    </div>
+
+    <button class="fab" id="fab-add">＋ Agregar corte</button>
+    <div class="toast" id="toast"></div>
+  </div>
+</div>
+
+<!-- CONTRASEÑA -->
+<div class="modal-overlay" id="password-modal">
+  <div class="modal-sheet">
+    <h2 id="password-modal-title">Ingresa la contraseña</h2>
+    <input type="password" id="password-input" placeholder="Contraseña" autocomplete="off" />
+    <p class="modal-error" id="password-error">Contraseña incorrecta</p>
+
+    <div class="modal-actions">
+      <button class="btn btn-secondary" id="password-cancel">Cancelar</button>
+      <button class="btn btn-primary" id="password-confirm">Confirmar</button>
+    </div>
+  </div>
+</div>
+
+<!-- SELECCIÓN DE MÉTODO -->
+<div class="modal-overlay" id="location-mode-modal">
+  <div class="modal-sheet">
+    <h2>¿Cómo quieres ubicar el corte?</h2>
+
+    <div class="choice-grid">
+      <button class="choice-btn" id="choose-map">
+        <span>⌖</span>
+        Tocar el mapa
+      </button>
+
+      <button class="choice-btn" id="choose-coordinates">
+        <span>° ′ ″</span>
+        Ingresar coordenadas
+      </button>
+    </div>
+
+    <div class="modal-actions">
+      <button class="btn btn-secondary" id="location-mode-cancel">Cancelar</button>
+    </div>
+  </div>
+</div>
+
+<!-- INGRESO DE COORDENADAS DMS -->
+<div class="modal-overlay" id="coordinates-modal">
+  <div class="modal-sheet">
+    <h2>Ingresar coordenadas</h2>
+
+    <p class="coord-help">
+      Formato grados, minutos y segundos. Los segundos admiten dos decimales.
+      Para el norte de Chile normalmente corresponde latitud S y longitud W/O.
+    </p>
+
+    <div class="coord-section">
+      <div class="coord-title">Latitud</div>
+      <div class="dms-grid">
+        <div class="dms-field">
+          <label>Grados</label>
+          <input id="lat-deg" type="number" inputmode="numeric" min="0" max="90" placeholder="22">
+        </div>
+
+        <div class="dms-field">
+          <label>Minutos</label>
+          <input id="lat-min" type="number" inputmode="numeric" min="0" max="59" placeholder="05">
+        </div>
+
+        <div class="dms-field">
+          <label>Segundos</label>
+          <input id="lat-sec" type="number" inputmode="decimal" min="0" max="59.99" step="0.01" placeholder="12.34">
+        </div>
+
+        <div class="dms-field">
+          <label>Hemisf.</label>
+          <select id="lat-hemi">
+            <option value="S" selected>S</option>
+            <option value="N">N</option>
+          </select>
+        </div>
+      </div>
+    </div>
+
+    <div class="coord-section">
+      <div class="coord-title">Longitud</div>
+      <div class="dms-grid">
+        <div class="dms-field">
+          <label>Grados</label>
+          <input id="lng-deg" type="number" inputmode="numeric" min="0" max="180" placeholder="70">
+        </div>
+
+        <div class="dms-field">
+          <label>Minutos</label>
+          <input id="lng-min" type="number" inputmode="numeric" min="0" max="59" placeholder="11">
+        </div>
+
+        <div class="dms-field">
+          <label>Segundos</label>
+          <input id="lng-sec" type="number" inputmode="decimal" min="0" max="59.99" step="0.01" placeholder="45.67">
+        </div>
+
+        <div class="dms-field">
+          <label>Hemisf.</label>
+          <select id="lng-hemi">
+            <option value="W" selected>W</option>
+            <option value="E">E</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="coord-preview mono" id="coord-preview"></div>
+    </div>
+
+    <p class="modal-error" id="coordinates-error"></p>
+
+    <div class="modal-actions">
+      <button class="btn btn-secondary" id="coordinates-cancel">Cancelar</button>
+      <button class="btn btn-primary" id="coordinates-confirm">Usar coordenadas</button>
+    </div>
+  </div>
+</div>
+
+<!-- DATOS DEL CORTE -->
+<div class="modal-overlay" id="add-modal">
+  <div class="modal-sheet">
+    <h2>Nuevo corte</h2>
+
+    <div class="selected-location mono" id="selected-location"></div>
+
+    <div class="type-select">
+      <button class="type-btn" data-type="total">
+        <span class="swatch" style="background:#D14A34"></span>
+        Corte total
+      </button>
+
+      <button class="type-btn" data-type="parcial">
+        <span class="swatch" style="background:#E4A73B"></span>
+        Corte parcial
+      </button>
+    </div>
+
+    <textarea
+      id="note-input"
+      placeholder="Detalle (opcional): ej. Km 45, socavón en calzada"
+      maxlength="200"></textarea>
+
+    <div class="modal-actions">
+      <button class="btn btn-secondary" id="add-cancel">Cancelar</button>
+      <button class="btn btn-primary" id="add-save">Guardar</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.5/firebase-database-compat.js"></script>
+
+<script>
+(function () {
+  'use strict';
+
+  var PASSWORD_HASH = '5659985feba9f7baedd65e79da1f74e0ef298b5d4806c42bd82dbda38569cc74';
+  var STORAGE_KEY = 'road-closure-markers';
+
+  var initialBounds = L.latLngBounds([-24.1, -71.0], [-19.7, -69.15]);
+  var maxBounds = L.latLngBounds([-24.9, -71.6], [-19.0, -68.3]);
+
+  var map = L.map('map', {
+    minZoom: 6,
+    maxZoom: 18,
+    maxBounds: maxBounds,
+    maxBoundsViscosity: 0.6,
+    zoomControl: false,
+    attributionControl: false
+  });
+
+  L.control.attribution({ position: 'bottomleft' }).addTo(map);
+
+  /*
+    CARTOGRAFÍA:
+    - Esri World Imagery: fotografía satelital.
+    - Esri Transportation: rutas y caminos principales.
+    - CARTO Voyager labels: etiquetas basadas en OpenStreetMap, útiles para
+      nombres locales, playas, caletas y otros puntos geográficos cuando
+      existen en la base cartográfica.
+    - CARTO Voyager: alternativa de mapa detallado completo.
+  */
+  var satelliteLayer = L.tileLayer(
+    'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+    {
+      attribution: 'Tiles &copy; Esri, Maxar, Earthstar Geographics',
+      maxZoom: 18,
+      minZoom: 6
+    }
+  );
+
+  var transportationLayer = L.tileLayer(
+    'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}',
+    { maxZoom: 18, minZoom: 6 }
+  );
+
+  var esriPlacesLayer = L.tileLayer(
+    'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',
+    { maxZoom: 18, minZoom: 6 }
+  );
+
+  map.createPane('detailLabels');
+  map.getPane('detailLabels').style.zIndex = 430;
+  map.getPane('detailLabels').style.pointerEvents = 'none';
+
+  var detailedLabelsLayer = L.tileLayer(
+    'https://{s}.basemaps.cartocdn.com/rastertiles/voyager_only_labels/{z}/{x}/{y}{r}.png',
+    {
+      subdomains: 'abcd',
+      maxZoom: 20,
+      minZoom: 6,
+      pane: 'detailLabels',
+      attribution: '&copy; OpenStreetMap contributors &copy; CARTO'
+    }
+  );
+
+  var detailedMapLayer = L.tileLayer(
+    'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png',
+    {
+      subdomains: 'abcd',
+      maxZoom: 20,
+      minZoom: 6,
+      attribution: '&copy; OpenStreetMap contributors &copy; CARTO'
+    }
+  );
+
+  satelliteLayer.addTo(map);
+  transportationLayer.addTo(map);
+  esriPlacesLayer.addTo(map);
+  detailedLabelsLayer.addTo(map);
+
+  L.control.layers(
+    {
+      'Híbrido satelital': satelliteLayer,
+      'Mapa detallado': detailedMapLayer
+    },
+    {
+      'Rutas y caminos': transportationLayer,
+      'Nombres Esri': esriPlacesLayer,
+      'Playas, caletas y lugares': detailedLabelsLayer
+    },
+    {
+      position: 'topleft',
+      collapsed: true
+    }
+  ).addTo(map);
+
+  map.fitBounds(initialBounds);
+
+  var mapWrap = document.getElementById('map-wrap');
+  var markersLayer = L.layerGroup().addTo(map);
+  var userLocationMarker = null;
+  var userAccuracyCircle = null;
+  var userWatchId = null;
+
+  var isAuthenticated = false;
+  var placingMode = false;
+  var pendingLatLng = null;
+  var authResolve = null;
+  var selectedType = null;
+  var lastRenderedData = [];
+
+  /*
+    BASE DE DATOS COMPARTIDA - FIREBASE REALTIME DATABASE
+
+    PASO ÚNICO DE CONFIGURACIÓN:
+    Reemplaza los valores de FIREBASE_CONFIG por los que entrega tu proyecto
+    Firebase (Configuración del proyecto > Tus apps > SDK setup and configuration).
+
+    Una vez configurado:
+    - Los cortes quedan guardados aunque se cierre la app.
+    - Todos los usuarios ven los mismos cortes.
+    - Los cambios aparecen en tiempo real, sin esperar 30 segundos.
+  */
+  var FIREBASE_CONFIG = {
+    apiKey: "REEMPLAZAR_API_KEY",
+    authDomain: "REEMPLAZAR_PROJECT_ID.firebaseapp.com",
+    databaseURL: "https://REEMPLAZAR_PROJECT_ID-default-rtdb.firebaseio.com",
+    projectId: "REEMPLAZAR_PROJECT_ID",
+    storageBucket: "REEMPLAZAR_PROJECT_ID.appspot.com",
+    messagingSenderId: "REEMPLAZAR_MESSAGING_SENDER_ID",
+    appId: "REEMPLAZAR_APP_ID"
+  };
+
+  var firebaseReady = false;
+  var markersRef = null;
+
+  function firebaseIsConfigured() {
+    return FIREBASE_CONFIG.apiKey.indexOf('REEMPLAZAR_') !== 0 &&
+           FIREBASE_CONFIG.projectId.indexOf('REEMPLAZAR_') !== 0 &&
+           FIREBASE_CONFIG.databaseURL.indexOf('REEMPLAZAR_') === -1;
+  }
+
+  function initSharedDatabase() {
+    if (!firebaseIsConfigured()) {
+      console.warn('Firebase aún no está configurado. Se usará almacenamiento local temporal.');
+      return false;
+    }
+
+    try {
+      if (!firebase.apps.length) firebase.initializeApp(FIREBASE_CONFIG);
+      markersRef = firebase.database().ref('road-closure-markers');
+      firebaseReady = true;
+      return true;
+    } catch (e) {
+      console.error('Error inicializando Firebase:', e);
+      firebaseReady = false;
+      return false;
+    }
+  }
+
+  function localLoad() {
+    try {
+      var raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return [];
+      var parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function localSave(data) {
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function escapeHtml(str) {
+    var div = document.createElement('div');
+    div.textContent = String(str || '');
+    return div.innerHTML;
+  }
+
+  function showToast(msg) {
+    var t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+
+    clearTimeout(showToast._timer);
+    showToast._timer = setTimeout(function () {
+      t.classList.remove('show');
+    }, 2400);
+  }
+
+  function sha256(text) {
+    var enc = new TextEncoder().encode(text);
+
+    return crypto.subtle.digest('SHA-256', enc).then(function (buf) {
+      return Array.from(new Uint8Array(buf))
+        .map(function (b) {
+          return b.toString(16).padStart(2, '0');
+        })
+        .join('');
+    });
+  }
+
+  function createIcon(type) {
+    var color = type === 'total' ? '#D14A34' : '#E4A73B';
+
+    var html =
+      '<svg width="30" height="39" viewBox="0 0 30 39" xmlns="http://www.w3.org/2000/svg">' +
+        '<filter id="shadow" x="-50%" y="-50%" width="200%" height="200%">' +
+          '<feDropShadow dx="0" dy="2" stdDeviation="1.6" flood-color="#000" flood-opacity=".65"/>' +
+        '</filter>' +
+        '<g filter="url(#shadow)">' +
+          '<rect x="2" y="2" width="26" height="23" rx="6" fill="' + color + '" stroke="#F3EEE4" stroke-width="1.8"/>' +
+          '<path d="M11.2 24 L15 37 L18.8 24 Z" fill="' + color + '" stroke="#F3EEE4" stroke-width="1.8" stroke-linejoin="round"/>' +
+          '<circle cx="15" cy="13.5" r="4.2" fill="#1B1815" opacity=".92"/>' +
+        '</g>' +
+      '</svg>';
+
+    return L.divIcon({
+      html: html,
+      className: 'custom-marker-icon',
+      iconSize: [30, 39],
+      iconAnchor: [15, 38],
+      popupAnchor: [0, -34]
+    });
+  }
+
+  function formatDate(iso) {
+    try {
+      return new Date(iso).toLocaleString('es-CL', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit'
+      });
+    } catch (e) {
+      return '';
+    }
+  }
+
+  function decimalToDms(value, isLatitude) {
+    var abs = Math.abs(Number(value));
+    var deg = Math.floor(abs);
+    var minFloat = (abs - deg) * 60;
+    var min = Math.floor(minFloat);
+    var sec = (minFloat - min) * 60;
+
+    /*
+      Redondeo correcto a 2 decimales:
+      si 59.999 pasa a 60.00, transporta al minuto/grado siguiente.
+    */
+    sec = Math.round(sec * 100) / 100;
+
+    if (sec >= 60) {
+      sec = 0;
+      min += 1;
+    }
+
+    if (min >= 60) {
+      min = 0;
+      deg += 1;
+    }
+
+    var hemi;
+    if (isLatitude) {
+      hemi = value < 0 ? 'S' : 'N';
+    } else {
+      hemi = value < 0 ? 'W' : 'E';
+    }
+
+    return {
+      deg: deg,
+      min: min,
+      sec: sec,
+      hemi: hemi
+    };
+  }
+
+  function dmsToDecimal(deg, min, sec, hemi) {
+    deg = Number(deg);
+    min = Number(min);
+    sec = Number(sec);
+
+    var decimal = deg + (min / 60) + (sec / 3600);
+
+    if (hemi === 'S' || hemi === 'W') {
+      decimal *= -1;
+    }
+
+    return decimal;
+  }
+
+  function formatDms(value, isLatitude) {
+    var d = decimalToDms(value, isLatitude);
+
+    return (
+      d.deg + '° ' +
+      String(d.min).padStart(2, '0') + '′ ' +
+      d.sec.toFixed(2).padStart(5, '0') + '″ ' +
+      d.hemi
+    );
+  }
+
+  function formatCoordinates(lat, lng) {
+    return formatDms(lat, true) + ' · ' + formatDms(lng, false);
+  }
+
+  function validateDms() {
+    var latDeg = Number(document.getElementById('lat-deg').value);
+    var latMin = Number(document.getElementById('lat-min').value);
+    var latSec = Number(document.getElementById('lat-sec').value);
+
+    var lngDeg = Number(document.getElementById('lng-deg').value);
+    var lngMin = Number(document.getElementById('lng-min').value);
+    var lngSec = Number(document.getElementById('lng-sec').value);
+
+    var latHemi = document.getElementById('lat-hemi').value;
+    var lngHemi = document.getElementById('lng-hemi').value;
+
+    if (
+      !Number.isFinite(latDeg) ||
+      !Number.isFinite(latMin) ||
+      !Number.isFinite(latSec) ||
+      !Number.isFinite(lngDeg) ||
+      !Number.isFinite(lngMin) ||
+      !Number.isFinite(lngSec)
+    ) {
+      return { ok: false, message: 'Completa todos los campos de coordenadas.' };
+    }
+
+    if (latDeg < 0 || latDeg > 90) {
+      return { ok: false, message: 'La latitud debe estar entre 0° y 90°.' };
+    }
+
+    if (lngDeg < 0 || lngDeg > 180) {
+      return { ok: false, message: 'La longitud debe estar entre 0° y 180°.' };
+    }
+
+    if (latMin < 0 || latMin >= 60 || lngMin < 0 || lngMin >= 60) {
+      return { ok: false, message: 'Los minutos deben estar entre 0 y 59.' };
+    }
+
+    if (latSec < 0 || latSec >= 60 || lngSec < 0 || lngSec >= 60) {
+      return { ok: false, message: 'Los segundos deben estar entre 0.00 y 59.99.' };
+    }
+
+    var lat = dmsToDecimal(latDeg, latMin, latSec, latHemi);
+    var lng = dmsToDecimal(lngDeg, lngMin, lngSec, lngHemi);
+
+    if (!maxBounds.contains([lat, lng])) {
+      return {
+        ok: false,
+        message: 'La coordenada está fuera del área habilitada entre Antofagasta e Iquique.'
+      };
+    }
+
+    return {
+      ok: true,
+      lat: lat,
+      lng: lng
+    };
+  }
+
+  function updateCoordinatePreview() {
+    var check = validateDms();
+    var preview = document.getElementById('coord-preview');
+    var error = document.getElementById('coordinates-error');
+
+    if (check.ok) {
+      preview.textContent =
+        formatCoordinates(check.lat, check.lng) +
+        '  |  ' +
+        check.lat.toFixed(6) + ', ' + check.lng.toFixed(6);
+
+      error.style.display = 'none';
+    } else {
+      preview.textContent = '';
+    }
+  }
+
+  function loadMarkersFromStorage() {
+    if (!firebaseReady || !markersRef) {
+      return Promise.resolve(localLoad());
+    }
+
+    return markersRef.once('value').then(function (snapshot) {
+      var value = snapshot.val() || {};
+      return Object.keys(value).map(function (id) {
+        var marker = value[id] || {};
+        marker.id = marker.id || id;
+        return marker;
+      });
+    }).catch(function (e) {
+      console.error('No se pudieron cargar los marcadores compartidos:', e);
+      showToast('Sin conexión con la base compartida');
+      return localLoad();
+    });
+  }
+
+  function saveMarkersToStorage(markers) {
+    if (!firebaseReady || !markersRef) {
+      return Promise.resolve(localSave(markers));
+    }
+
+    var objectData = {};
+    markers.forEach(function (marker) {
+      objectData[marker.id] = marker;
+    });
+
+    return markersRef.set(objectData)
+      .then(function () { return true; })
+      .catch(function (e) {
+        console.error('No se pudieron guardar los marcadores compartidos:', e);
+        return false;
+      });
+  }
+
+  function updateCounts(data) {
+    var total = data.filter(function (m) {
+      return m.type === 'total';
+    }).length;
+
+    var parcial = data.filter(function (m) {
+      return m.type === 'parcial';
+    }).length;
+
+    document.getElementById('count-total').textContent = '(' + total + ')';
+    document.getElementById('count-parcial').textContent = '(' + parcial + ')';
+  }
+
+  function renderMarkers(data) {
+    lastRenderedData = Array.isArray(data) ? data.slice() : [];
+
+    /*
+      Ya NO se bloquea el render si hay un popup abierto.
+      Eso evitaba que el conteo y los marcadores se refrescaran en ciertos casos.
+    */
+    markersLayer.clearLayers();
+
+    lastRenderedData.forEach(function (m) {
+      if (
+        typeof m.lat !== 'number' ||
+        typeof m.lng !== 'number' ||
+        (m.type !== 'total' && m.type !== 'parcial')
+      ) {
+        return;
+      }
+
+      var marker = L.marker(
+        [m.lat, m.lng],
+        {
+          icon: createIcon(m.type),
+          riseOnHover: true,
+          keyboard: true
+        }
+      );
+
+      var typeLabel =
+        m.type === 'total'
+          ? 'Corte total de ruta'
+          : 'Corte parcial';
+
+      var noteHtml = m.note
+        ? '<p class="popup-note">' + escapeHtml(m.note) + '</p>'
+        : '';
+
+      var html =
+        '<div class="marker-popup">' +
+          '<div class="popup-type popup-type-' + m.type + '">' +
+            typeLabel +
+          '</div>' +
+          noteHtml +
+          '<div class="popup-coords mono">' +
+            escapeHtml(formatDms(m.lat, true)) +
+            '<br>' +
+            escapeHtml(formatDms(m.lng, false)) +
+          '</div>' +
+          '<div class="popup-date">' +
+            formatDate(m.timestamp) +
+          '</div>' +
+          '<button class="popup-delete-btn" data-id="' +
+            escapeHtml(m.id) +
+          '">Eliminar</button>' +
+        '</div>';
+
+      marker.bindPopup(html);
+
+      marker.on('popupopen', function () {
+        var btn = document.querySelector(
+          '.popup-delete-btn[data-id="' + CSS.escape(m.id) + '"]'
+        );
+
+        if (btn) {
+          btn.onclick = function () {
+            handleDeleteRequest(m.id);
+          };
+        }
+      });
+
+      marker.addTo(markersLayer);
+    });
+
+    updateCounts(lastRenderedData);
+
+    /*
+      Fuerza a Leaflet a recalcular tamaño/posición.
+      Es útil especialmente en Safari/iPhone y cuando el contenedor cambia.
+    */
+    requestAnimationFrame(function () {
+      map.invalidateSize(false);
+    });
+  }
+
+  function refreshMarkers() {
+    return loadMarkersFromStorage()
+      .then(function (data) {
+        renderMarkers(data);
+
+        var el = document.getElementById('last-updated');
+        if (el) {
+          el.textContent =
+            'Actualizado ' +
+            new Date().toLocaleTimeString('es-CL', {
+              hour: '2-digit',
+              minute: '2-digit'
+            });
+        }
+
+        return data;
+      });
+  }
+
+  function requestPassword(title) {
+    return new Promise(function (resolve) {
+      var modal = document.getElementById('password-modal');
+
+      document.getElementById('password-modal-title').textContent =
+        title || 'Ingresa la contraseña';
+
+      document.getElementById('password-input').value = '';
+
+      var errEl = document.getElementById('password-error');
+      errEl.textContent = 'Contraseña incorrecta';
+      errEl.style.display = 'none';
+
+      modal.classList.add('show');
+
+      setTimeout(function () {
+        document.getElementById('password-input').focus();
+      }, 50);
+
+      authResolve = resolve;
+    });
+  }
+
+  function ensureAuthenticated(actionLabel) {
+    if (isAuthenticated) {
+      return Promise.resolve(true);
+    }
+
+    return requestPassword('Contraseña para ' + actionLabel);
+  }
+
+  document.getElementById('password-confirm').onclick = function () {
+    var val = document.getElementById('password-input').value;
+
+    sha256(val.trim())
+      .then(function (hash) {
+        if (hash === PASSWORD_HASH) {
+          isAuthenticated = true;
+          document.getElementById('password-modal').classList.remove('show');
+
+          if (authResolve) {
+            var resolve = authResolve;
+            authResolve = null;
+            resolve(true);
+          }
+        } else {
+          document.getElementById('password-error').style.display = 'block';
+        }
+      })
+      .catch(function () {
+        var errEl = document.getElementById('password-error');
+        errEl.textContent = 'Error al verificar. Intenta de nuevo.';
+        errEl.style.display = 'block';
+      });
+  };
+
+  document.getElementById('password-cancel').onclick = function () {
+    document.getElementById('password-modal').classList.remove('show');
+
+    if (authResolve) {
+      var resolve = authResolve;
+      authResolve = null;
+      resolve(false);
+    }
+  };
+
+  document.getElementById('password-input').addEventListener(
+    'keydown',
+    function (e) {
+      if (e.key === 'Enter') {
+        document.getElementById('password-confirm').click();
+      }
+    }
+  );
+
+  document.getElementById('fab-add').onclick = function () {
+    ensureAuthenticated('agregar un corte')
+      .then(function (ok) {
+        if (ok) {
+          openLocationMode();
+        }
+      });
+  };
+
+  function openLocationMode() {
+    document.getElementById('location-mode-modal').classList.add('show');
+  }
+
+  function closeLocationMode() {
+    document.getElementById('location-mode-modal').classList.remove('show');
+  }
+
+  document.getElementById('location-mode-cancel').onclick = closeLocationMode;
+
+  document.getElementById('choose-map').onclick = function () {
+    closeLocationMode();
+    enterPlacingMode();
+  };
+
+  document.getElementById('choose-coordinates').onclick = function () {
+    closeLocationMode();
+    openCoordinatesForm();
+  };
+
+  function enterPlacingMode() {
+    placingMode = true;
+    mapWrap.classList.add('placing');
+    document.getElementById('placing-banner').style.display = 'flex';
+  }
+
+  function exitPlacingMode() {
+    placingMode = false;
+    mapWrap.classList.remove('placing');
+    document.getElementById('placing-banner').style.display = 'none';
+  }
+
+  document.getElementById('cancel-placing').onclick = exitPlacingMode;
+
+  map.on('click', function (e) {
+    if (!placingMode) return;
+
+    pendingLatLng = L.latLng(e.latlng.lat, e.latlng.lng);
+
+    exitPlacingMode();
+    openAddForm();
+  });
+
+  function openCoordinatesForm() {
+    document.getElementById('coordinates-error').style.display = 'none';
+    document.getElementById('coord-preview').textContent = '';
+
+    /*
+      Valores iniciales vacíos, excepto hemisferios.
+      No se inventa una posición.
+    */
+    ['lat-deg', 'lat-min', 'lat-sec', 'lng-deg', 'lng-min', 'lng-sec']
+      .forEach(function (id) {
+        document.getElementById(id).value = '';
+      });
+
+    document.getElementById('lat-hemi').value = 'S';
+    document.getElementById('lng-hemi').value = 'W';
+
+    document.getElementById('coordinates-modal').classList.add('show');
+
+    setTimeout(function () {
+      document.getElementById('lat-deg').focus();
+    }, 50);
+  }
+
+  document.getElementById('coordinates-cancel').onclick = function () {
+    document.getElementById('coordinates-modal').classList.remove('show');
+  };
+
+  [
+    'lat-deg', 'lat-min', 'lat-sec', 'lat-hemi',
+    'lng-deg', 'lng-min', 'lng-sec', 'lng-hemi'
+  ].forEach(function (id) {
+    document.getElementById(id).addEventListener('input', updateCoordinatePreview);
+    document.getElementById(id).addEventListener('change', updateCoordinatePreview);
+  });
+
+  document.getElementById('coordinates-confirm').onclick = function () {
+    var check = validateDms();
+    var err = document.getElementById('coordinates-error');
+
+    if (!check.ok) {
+      err.textContent = check.message;
+      err.style.display = 'block';
+      return;
+    }
+
+    err.style.display = 'none';
+    pendingLatLng = L.latLng(check.lat, check.lng);
+
+    document.getElementById('coordinates-modal').classList.remove('show');
+
+    /*
+      Muestra inmediatamente el sector de la coordenada elegida.
+    */
+    map.setView(pendingLatLng, Math.max(map.getZoom(), 14), {
+      animate: true
+    });
+
+    openAddForm();
+  };
+
+  function openAddForm() {
+    selectedType = null;
+
+    document.querySelectorAll('.type-btn').forEach(function (b) {
+      b.classList.remove('selected');
+    });
+
+    document.getElementById('note-input').value = '';
+
+    if (pendingLatLng) {
+      document.getElementById('selected-location').innerHTML =
+        '<strong>Ubicación:</strong><br>' +
+        escapeHtml(formatDms(pendingLatLng.lat, true)) +
+        '<br>' +
+        escapeHtml(formatDms(pendingLatLng.lng, false));
+    } else {
+      document.getElementById('selected-location').textContent =
+        'Ubicación no definida';
+    }
+
+    document.getElementById('add-modal').classList.add('show');
+  }
+
+  document.querySelectorAll('.type-btn').forEach(function (btn) {
+    btn.onclick = function () {
+      document.querySelectorAll('.type-btn').forEach(function (b) {
+        b.classList.remove('selected');
+      });
+
+      btn.classList.add('selected');
+      selectedType = btn.dataset.type;
+    };
+  });
+
+  document.getElementById('add-cancel').onclick = function () {
+    document.getElementById('add-modal').classList.remove('show');
+    pendingLatLng = null;
+    selectedType = null;
+  };
+
+  document.getElementById('add-save').onclick = function () {
+    if (!pendingLatLng) {
+      showToast('Primero define la ubicación del corte');
+      return;
+    }
+
+    if (!selectedType) {
+      showToast('Selecciona el tipo de corte');
+      return;
+    }
+
+    var note = document
+      .getElementById('note-input')
+      .value
+      .trim()
+      .slice(0, 200);
+
+    var newMarker = {
+      id:
+        'm_' +
+        Date.now() +
+        '_' +
+        Math.random().toString(36).slice(2, 8),
+
+      lat: Number(pendingLatLng.lat),
+      lng: Number(pendingLatLng.lng),
+      type: selectedType,
+      note: note,
+      timestamp: new Date().toISOString()
+    };
+
+    document.getElementById('add-modal').classList.remove('show');
+
+    var placedAt = L.latLng(newMarker.lat, newMarker.lng);
+
+    pendingLatLng = null;
+    selectedType = null;
+
+    /*
+      Optimistic render:
+      el marcador se ve de inmediato y el contador aumenta
+      antes incluso de terminar la operación de almacenamiento.
+    */
+    var optimistic = lastRenderedData
+      .filter(function (m) { return m.id !== newMarker.id; })
+      .concat([newMarker]);
+
+    renderMarkers(optimistic);
+
+    map.setView(placedAt, Math.max(map.getZoom(), 14), {
+      animate: true
+    });
+
+    loadMarkersFromStorage()
+      .then(function (current) {
+        /*
+          Evita duplicado por id si hubiera una actualización simultánea.
+        */
+        current = current.filter(function (m) {
+          return m.id !== newMarker.id;
+        });
+
+        current.push(newMarker);
+
+        return saveMarkersToStorage(current)
+          .then(function (saved) {
+            if (saved) {
+              renderMarkers(current);
+
+              /*
+                Abre automáticamente el marcador recién creado.
+              */
+              markersLayer.eachLayer(function (layer) {
+                var ll = layer.getLatLng && layer.getLatLng();
+
+                if (
+                  ll &&
+                  Math.abs(ll.lat - newMarker.lat) < 0.0000001 &&
+                  Math.abs(ll.lng - newMarker.lng) < 0.0000001
+                ) {
+                  layer.openPopup();
+                }
+              });
+
+              showToast('Corte agregado');
+            } else {
+              showToast('No se pudo guardar. Se recargará el estado anterior.');
+              refreshMarkers();
+            }
+          });
+      })
+      .catch(function () {
+        showToast('No se pudo guardar. Se recargará el estado anterior.');
+        refreshMarkers();
+      });
+  };
+
+  function handleDeleteRequest(id) {
+    map.closePopup();
+
+    ensureAuthenticated('eliminar un corte')
+      .then(function (ok) {
+        if (!ok) return;
+
+        return loadMarkersFromStorage();
+      })
+      .then(function (current) {
+        if (!current) return;
+
+        var updated = current.filter(function (m) {
+          return m.id !== id;
+        });
+
+        return saveMarkersToStorage(updated)
+          .then(function (saved) {
+            if (saved) {
+              renderMarkers(updated);
+              showToast('Corte eliminado');
+            } else {
+              showToast('No se pudo eliminar. Intenta de nuevo.');
+            }
+          });
+      });
+  }
+
+  function showUserLocation(position, centerMap) {
+    var lat = position.coords.latitude;
+    var lng = position.coords.longitude;
+    var accuracy = Number(position.coords.accuracy || 0);
+    var latlng = L.latLng(lat, lng);
+
+    if (!userLocationMarker) {
+      userLocationMarker = L.marker(latlng, {
+        icon: L.divIcon({
+          html: '<div class="user-location-dot"></div>',
+          className: 'user-location-icon',
+          iconSize: [20, 20],
+          iconAnchor: [10, 10]
+        }),
+        zIndexOffset: 1000
+      }).addTo(map);
+    } else {
+      userLocationMarker.setLatLng(latlng);
+    }
+
+    userLocationMarker.bindPopup(
+      '<div class="marker-popup">' +
+        '<div class="popup-type" style="color:#5AA2FF">Mi ubicación</div>' +
+        '<div class="popup-coords mono">' +
+          escapeHtml(formatDms(lat, true)) + '<br>' +
+          escapeHtml(formatDms(lng, false)) +
+        '</div>' +
+        '<div class="popup-date">Precisión aprox.: ' +
+          (accuracy ? Math.round(accuracy) + ' m' : 'no disponible') +
+        '</div>' +
+      '</div>'
+    );
+
+    if (accuracy > 0) {
+      if (!userAccuracyCircle) {
+        userAccuracyCircle = L.circle(latlng, {
+          radius: accuracy,
+          weight: 1,
+          opacity: 0.65,
+          fillOpacity: 0.10
+        }).addTo(map);
+      } else {
+        userAccuracyCircle.setLatLng(latlng);
+        userAccuracyCircle.setRadius(accuracy);
+      }
+    }
+
+    if (centerMap) {
+      map.setView(latlng, Math.max(map.getZoom(), 15), { animate: true });
+      userLocationMarker.openPopup();
+    }
+  }
+
+  function geolocationError(error) {
+    var msg = 'No se pudo obtener tu ubicación';
+    if (error) {
+      if (error.code === 1) msg = 'Permiso de ubicación denegado';
+      else if (error.code === 2) msg = 'Ubicación no disponible';
+      else if (error.code === 3) msg = 'La ubicación tardó demasiado';
+    }
+    showToast(msg);
+  }
+
+  function locateUser(centerMap) {
+    if (!navigator.geolocation) {
+      showToast('Este dispositivo no admite geolocalización');
+      return;
+    }
+
+    showToast('Buscando tu ubicación…');
+    navigator.geolocation.getCurrentPosition(
+      function (position) {
+        showUserLocation(position, centerMap !== false);
+        showToast('Ubicación encontrada');
+      },
+      geolocationError,
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 5000 }
+    );
+
+    if (userWatchId === null) {
+      userWatchId = navigator.geolocation.watchPosition(
+        function (position) { showUserLocation(position, false); },
+        function () {},
+        { enableHighAccuracy: true, timeout: 20000, maximumAge: 5000 }
+      );
+    }
+  }
+
+  document.getElementById('locate-btn').onclick = function () {
+    locateUser(true);
+  };
+
+  document.getElementById('refresh-btn').onclick = function () {
+    refreshMarkers()
+      .then(function () {
+        showToast('Mapa actualizado');
+      });
+  };
+
+  window.addEventListener('resize', function () {
+    map.invalidateSize(false);
+  });
+
+  /*
+    Inicializa Firebase. Si está configurado, todos los dispositivos reciben
+    los cambios en tiempo real mediante el listener "value".
+  */
+  initSharedDatabase();
+
+  /* Intenta mostrar la ubicación propia al abrir, sin alterar el encuadre inicial. */
+  if (navigator.geolocation) {
+    navigator.geolocation.getCurrentPosition(
+      function (position) {
+        showUserLocation(position, false);
+        if (userWatchId === null) {
+          userWatchId = navigator.geolocation.watchPosition(
+            function (updatedPosition) { showUserLocation(updatedPosition, false); },
+            function () {},
+            { enableHighAccuracy: true, timeout: 20000, maximumAge: 5000 }
+          );
+        }
+      },
+      function () {},
+      { enableHighAccuracy: true, timeout: 10000, maximumAge: 5000 }
+    );
+  }
+
+  if (firebaseReady && markersRef) {
+    markersRef.on('value', function (snapshot) {
+      var value = snapshot.val() || {};
+      var data = Object.keys(value).map(function (id) {
+        var marker = value[id] || {};
+        marker.id = marker.id || id;
+        return marker;
+      });
+      renderMarkers(data);
+      var el = document.getElementById('last-updated');
+      if (el) {
+        el.textContent = 'En vivo · ' + new Date().toLocaleTimeString('es-CL', {
+          hour: '2-digit', minute: '2-digit'
+        });
+      }
+    }, function (error) {
+      console.error('Error de sincronización Firebase:', error);
+      showToast('Error de sincronización');
+    });
+  } else {
+    /* Respaldo local hasta completar FIREBASE_CONFIG. */
+    window.addEventListener('storage', function (e) {
+      if (e.key === STORAGE_KEY) refreshMarkers();
+    });
+    refreshMarkers();
+    setTimeout(function () {
+      showToast('Configura Firebase para compartir los cortes');
+    }, 800);
+  }
+})();
+</script>
+</body>
+</html>
